@@ -1,0 +1,916 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Esplorazione Dinamica: Curvatura, Geodetiche e Precessione</title>
+<style>
+  :root {
+    --bg-dark: #070b14;
+    --panel-bg: rgba(11, 18, 32, 0.86);
+    --border-subtle: rgba(56, 189, 248, 0.25);
+    --cyan: #38bdf8;
+    --gold: #fbbf24;
+    --emerald: #34d399;
+    --magenta: #f472b6;
+    --text-main: #f1f5f9;
+    --text-muted: #94a3b8;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    background-color: var(--bg-dark);
+    color: var(--text-main);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    overflow: hidden;
+  }
+
+  .slide-container {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    background: radial-gradient(circle at 50% 48%, #0e182e 0%, #070b14 75%);
+  }
+
+  /* Barra superiore: Titolo diapositiva + Controlli rapidi */
+  .top-bar {
+    position: relative;
+    z-index: 20;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 20px;
+    background: var(--panel-bg);
+    border-bottom: 1px solid var(--border-subtle);
+    backdrop-filter: blur(8px);
+  }
+
+  .slide-title-group {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .slide-title {
+    font-size: clamp(1rem, 1.6vw, 1.35rem);
+    font-weight: 700;
+    letter-spacing: 0.3px;
+    color: #ffffff;
+  }
+
+  .slide-subtitle {
+    font-size: clamp(0.72rem, 1vw, 0.85rem);
+    color: var(--cyan);
+    margin-top: 2px;
+  }
+
+  .top-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  button, select {
+    background: rgba(15, 23, 42, 0.9);
+    color: var(--text-main);
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    border-radius: 6px;
+    padding: 6px 11px;
+    font-size: 0.8rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+
+  button:hover, select:hover {
+    border-color: var(--cyan);
+    background: rgba(30, 41, 59, 0.95);
+  }
+
+  button.active {
+    background: rgba(56, 189, 248, 0.2);
+    border-color: var(--cyan);
+    color: #ffffff;
+    box-shadow: 0 0 10px rgba(56, 189, 248, 0.25);
+  }
+
+  button.active-gold {
+    background: rgba(251, 191, 36, 0.2);
+    border-color: var(--gold);
+    color: #fef3c7;
+  }
+
+  button.active-emerald {
+    background: rgba(52, 211, 153, 0.2);
+    border-color: var(--emerald);
+    color: #d1fae5;
+  }
+
+  /* Area centrale libera per il Canvas */
+  .canvas-wrapper {
+    position: relative;
+    flex: 1;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+  }
+
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: grab;
+  }
+
+  canvas:active {
+    cursor: grabbing;
+  }
+
+  /* Badge discreto in alto a sinistra del canvas */
+  .hud-badge {
+    position: absolute;
+    top: 12px;
+    left: 16px;
+    z-index: 10;
+    background: rgba(7, 11, 20, 0.68);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    pointer-events: none;
+    line-height: 1.45;
+  }
+
+  .hud-badge strong {
+    color: var(--text-main);
+  }
+
+  /* Barra inferiore con cursori */
+  .bottom-bar {
+    position: relative;
+    z-index: 20;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 10px 20px;
+    background: var(--panel-bg);
+    border-top: 1px solid var(--border-subtle);
+    backdrop-filter: blur(8px);
+    transition: transform 0.25s ease, opacity 0.25s ease;
+  }
+
+  .bottom-bar.collapsed {
+    display: none;
+  }
+
+  .slider-group {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 145px;
+    flex: 1;
+  }
+
+  .slider-header {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.74rem;
+    color: var(--text-muted);
+  }
+
+  .slider-header span.val {
+    color: var(--cyan);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--cyan);
+    cursor: pointer;
+    height: 5px;
+  }
+
+  .toggle-ui-btn {
+    position: absolute;
+    bottom: 12px;
+    right: 16px;
+    z-index: 25;
+    background: rgba(11, 18, 32, 0.85);
+    border: 1px solid rgba(56, 189, 248, 0.4);
+    font-size: 0.74rem;
+    padding: 5px 10px;
+  }
+</style>
+</head>
+<body>
+
+<div class="slide-container" id="slideRoot">
+  <!-- Barra superiore -->
+  <div class="top-bar" id="topBar">
+    <div class="slide-title-group">
+      <div class="slide-title">Esplorazione Dinamica: Curvatura, Geodetiche e Precessione</div>
+      <div class="slide-subtitle">Simulazione interattiva del reticolo spazio-temporale (G<sub>&mu;&nu;</sub> + &Lambda;g<sub>&mu;&nu;</sub> = 8&pi;G/c<sup>4</sup> T<sub>&mu;&nu;</sub>)</div>
+    </div>
+
+    <div class="top-controls">
+      <select id="scenarioSelect" title="Seleziona uno scenario fisico preimpostato">
+        <option value="circular">Scenario: Orbita circolare</option>
+        <option value="elliptical" selected>Scenario: Orbita ellittica (Precessione)</option>
+        <option value="einstein">Scenario: Equilibrio statico di Einstein</option>
+        <option value="darkenergy">Scenario: Dominio dell'energia oscura (&Lambda;)</option>
+      </select>
+
+      <button id="btnViewMode" class="active" title="Alterna tra Vista 3D prospettica e Vista 2D Polare dall'alto">Vista: 3D</button>
+      <button id="btnPause" title="Metti in pausa o riprendi il moto">Pausa</button>
+      <button id="btnParticle" class="active-emerald" title="Mostra o nascondi la particella di prova">Particella: ON</button>
+      <button id="btnPerihelion" class="active-gold" title="Evidenzia i passaggi al perielio e la rotazione dell'asse">Perielio: ON</button>
+      <button id="btnResetOrbit" title="Riavvia la particella con i parametri correnti">Riavvia orbita</button>
+      <button id="btnResetView" title="Ripristina l'inclinazione e la rotazione predefinite">Reset vista</button>
+      <button id="btnFullscreen" title="Attiva o disattiva schermo intero">Schermo intero</button>
+    </div>
+  </div>
+
+  <!-- Area centrale libera -->
+  <div class="canvas-wrapper">
+    <canvas id="simCanvas"></canvas>
+
+    <div class="hud-badge" id="hudInfo">
+      <strong>Controlli vista:</strong> Trascina per ruotare/inclinare &bull; Rotella per zoom<br>
+      <span id="telemetryText">r = -- | Passaggi al perielio: 0 | &Delta;&phi; = 0.0&deg;</span>
+    </div>
+
+    <button class="toggle-ui-btn" id="btnToggleControls" title="Nascondi o mostra i pannelli durante la presentazione">Nascondi pannelli</button>
+  </div>
+
+  <!-- Barra inferiore con parametri fisici e visuale -->
+  <div class="bottom-bar" id="bottomBar">
+    <div class="slider-group">
+      <div class="slider-header"><span>Massa centrale (M)</span><span class="val" id="valMass">1.35</span></div>
+      <input type="range" id="sliderMass" min="0" max="2.5" step="0.05" value="1.35">
+    </div>
+
+    <div class="slider-group">
+      <div class="slider-header"><span>Costante cosmologica (&Lambda;)</span><span class="val" id="valLambda">0.08</span></div>
+      <input type="range" id="sliderLambda" min="-0.20" max="0.80" step="0.02" value="0.08">
+    </div>
+
+    <div class="slider-group">
+      <div class="slider-header"><span>Velocit&agrave; iniziale (v<sub>0</sub>)</span><span class="val" id="valVel">0.76</span></div>
+      <input type="range" id="sliderVel" min="0.20" max="1.60" step="0.02" value="0.76">
+    </div>
+
+    <div class="slider-group">
+      <div class="slider-header"><span>Inclinazione (Pitch)</span><span class="val" id="valPitch">56&deg;</span></div>
+      <input type="range" id="sliderPitch" min="10" max="88" step="1" value="56">
+    </div>
+
+    <div class="slider-group">
+      <div class="slider-header"><span>Rotazione (Yaw)</span><span class="val" id="valYaw">32&deg;</span></div>
+      <input type="range" id="sliderYaw" min="-180" max="180" step="1" value="32">
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById("simCanvas");
+  const ctx = canvas.getContext("2d");
+
+  // Elementi UI
+  const scenarioSelect = document.getElementById("scenarioSelect");
+  const btnViewMode = document.getElementById("btnViewMode");
+  const btnPause = document.getElementById("btnPause");
+  const btnParticle = document.getElementById("btnParticle");
+  const btnPerihelion = document.getElementById("btnPerihelion");
+  const btnResetOrbit = document.getElementById("btnResetOrbit");
+  const btnResetView = document.getElementById("btnResetView");
+  const btnFullscreen = document.getElementById("btnFullscreen");
+  const btnToggleControls = document.getElementById("btnToggleControls");
+
+  const topBar = document.getElementById("topBar");
+  const bottomBar = document.getElementById("bottomBar");
+  const telemetryText = document.getElementById("telemetryText");
+
+  const sliderMass = document.getElementById("sliderMass");
+  const sliderLambda = document.getElementById("sliderLambda");
+  const sliderVel = document.getElementById("sliderVel");
+  const sliderPitch = document.getElementById("sliderPitch");
+  const sliderYaw = document.getElementById("sliderYaw");
+
+  const valMass = document.getElementById("valMass");
+  const valLambda = document.getElementById("valLambda");
+  const valVel = document.getElementById("valVel");
+  const valPitch = document.getElementById("valPitch");
+  const valYaw = document.getElementById("valYaw");
+
+  // Stato simulazione
+  const state = {
+    mass: 1.35,
+    lambda: 0.08,
+    v0: 0.76,
+    pitchDeg: 56,
+    yawDeg: 32,
+    zoom: 1.0,
+    is2D: false,
+    paused: false,
+    showParticle: true,
+    showPerihelion: true,
+    controlsHidden: false,
+    time: 0
+  };
+
+  // Stato particella e perielio
+  const particle = {
+    x: 5.2,
+    y: 0,
+    vx: 0,
+    vy: 0.76,
+    trail: [],
+    perihelia: [],
+    rHist: []
+  };
+
+  function resetParticle() {
+    const r0 = 5.2;
+    particle.x = r0;
+    particle.y = 0;
+    particle.vx = 0;
+    particle.vy = state.v0;
+    particle.trail = [{ x: particle.x, y: particle.y }];
+    particle.perihelia = [];
+    particle.rHist = [r0];
+
+    // Se la velocità iniziale è inferiore alla velocità circolare, il punto di lancio è già un apside (afelio);
+    // se è maggiore della velocità circolare, il punto di lancio è subito un perielio.
+    const vCirc = Math.sqrt(Math.max(0.01, (state.mass * 3.2) / r0 - (state.lambda * 0.18) * r0 * r0));
+    if (state.v0 >= vCirc * 1.03) {
+      particle.perihelia.push({ x: particle.x, y: particle.y, angle: 0, r: r0 });
+    }
+  }
+
+  // Ridimensionamento canvas
+  function resizeCanvas() {
+    const rect = canvas.parentElement.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+    canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener("resize", resizeCanvas);
+  resizeCanvas();
+
+  // Aggiornamento etichette cursori
+  function syncSlidersUI() {
+    sliderMass.value = state.mass;
+    sliderLambda.value = state.lambda;
+    sliderVel.value = state.v0;
+    sliderPitch.value = state.pitchDeg;
+    sliderYaw.value = state.yawDeg;
+
+    valMass.textContent = state.mass.toFixed(2);
+    valLambda.textContent = state.lambda.toFixed(2);
+    valVel.textContent = state.v0.toFixed(2);
+    valPitch.textContent = Math.round(state.pitchDeg) + "°";
+    valYaw.textContent = Math.round(state.yawDeg) + "°";
+  }
+
+  // Scenari preimpostati
+  const scenarios = {
+    circular: { mass: 1.30, lambda: 0.00, v0: 0.89 },
+    elliptical: { mass: 1.35, lambda: 0.08, v0: 0.76 },
+    einstein: { mass: 1.10, lambda: 0.30, v0: 0.00 },
+    darkenergy: { mass: 0.65, lambda: 0.58, v0: 0.68 }
+  };
+
+  scenarioSelect.addEventListener("change", () => {
+    const sc = scenarios[scenarioSelect.value];
+    if (!sc) return;
+    state.mass = sc.mass;
+    state.lambda = sc.lambda;
+    state.v0 = sc.v0;
+    syncSlidersUI();
+    resetParticle();
+  });
+
+  // Eventi cursori
+  sliderMass.addEventListener("input", () => {
+    state.mass = parseFloat(sliderMass.value);
+    valMass.textContent = state.mass.toFixed(2);
+  });
+
+  sliderLambda.addEventListener("input", () => {
+    state.lambda = parseFloat(sliderLambda.value);
+    valLambda.textContent = state.lambda.toFixed(2);
+  });
+
+  sliderVel.addEventListener("input", () => {
+    state.v0 = parseFloat(sliderVel.value);
+    valVel.textContent = state.v0.toFixed(2);
+    resetParticle();
+  });
+
+  sliderPitch.addEventListener("input", () => {
+    state.pitchDeg = parseFloat(sliderPitch.value);
+    valPitch.textContent = Math.round(state.pitchDeg) + "°";
+  });
+
+  sliderYaw.addEventListener("input", () => {
+    state.yawDeg = parseFloat(sliderYaw.value);
+    valYaw.textContent = Math.round(state.yawDeg) + "°";
+  });
+
+  // Eventi pulsanti
+  btnViewMode.addEventListener("click", () => {
+    state.is2D = !state.is2D;
+    btnViewMode.textContent = state.is2D ? "Vista: 2D Polare" : "Vista: 3D";
+    btnViewMode.classList.toggle("active", true);
+  });
+
+  btnPause.addEventListener("click", () => {
+    state.paused = !state.paused;
+    btnPause.textContent = state.paused ? "Riprendi" : "Pausa";
+    btnPause.classList.toggle("active-gold", state.paused);
+  });
+
+  btnParticle.addEventListener("click", () => {
+    state.showParticle = !state.showParticle;
+    btnParticle.textContent = state.showParticle ? "Particella: ON" : "Particella: OFF";
+    btnParticle.classList.toggle("active-emerald", state.showParticle);
+  });
+
+  btnPerihelion.addEventListener("click", () => {
+    state.showPerihelion = !state.showPerihelion;
+    btnPerihelion.textContent = state.showPerihelion ? "Perielio: ON" : "Perielio: OFF";
+    btnPerihelion.classList.toggle("active-gold", state.showPerihelion);
+  });
+
+  btnResetOrbit.addEventListener("click", () => {
+    resetParticle();
+  });
+
+  btnResetView.addEventListener("click", () => {
+    state.pitchDeg = 56;
+    state.yawDeg = 32;
+    state.zoom = 1.0;
+    syncSlidersUI();
+  });
+
+  btnFullscreen.addEventListener("click", () => {
+    const root = document.getElementById("slideRoot");
+    if (!document.fullscreenElement) {
+      if (root.requestFullscreen) {
+        root.requestFullscreen().catch(() => {});
+      }
+      btnFullscreen.textContent = "Esci schermo intero";
+    } else {
+      if (document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+      }
+      btnFullscreen.textContent = "Schermo intero";
+    }
+  });
+
+  document.addEventListener("fullscreenchange", () => {
+    btnFullscreen.textContent = document.fullscreenElement ? "Esci schermo intero" : "Schermo intero";
+    resizeCanvas();
+  });
+
+  btnToggleControls.addEventListener("click", () => {
+    state.controlsHidden = !state.controlsHidden;
+    bottomBar.classList.toggle("collapsed", state.controlsHidden);
+    topBar.style.display = state.controlsHidden ? "none" : "flex";
+    btnToggleControls.textContent = state.controlsHidden ? "Mostra pannelli" : "Nascondi pannelli";
+    resizeCanvas();
+  });
+
+  // Trascinamento mouse / touch per rotazione e inclinazione
+  let dragging = false;
+  let lastX = 0;
+  let lastY = 0;
+
+  canvas.addEventListener("pointerdown", (e) => {
+    dragging = true;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    canvas.setPointerCapture(e.pointerId);
+  });
+
+  canvas.addEventListener("pointermove", (e) => {
+    if (!dragging || state.is2D) return;
+    const dx = e.clientX - lastX;
+    const dy = e.clientY - lastY;
+    lastX = e.clientX;
+    lastY = e.clientY;
+
+    state.yawDeg = ((state.yawDeg + dx * 0.45 + 540) % 360) - 180;
+    state.pitchDeg = Math.max(10, Math.min(88, state.pitchDeg + dy * 0.35));
+    syncSlidersUI();
+  });
+
+  canvas.addEventListener("pointerup", (e) => {
+    dragging = false;
+    try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+  });
+
+  canvas.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const factor = e.deltaY > 0 ? 0.92 : 1.08;
+    state.zoom = Math.max(0.5, Math.min(2.2, state.zoom * factor));
+  }, { passive: false });
+
+  // Calcolo altezza deformazione z(x, y) del reticolo spazio-temporale
+  function getGridZ(x, y, t) {
+    const r2 = x * x + y * y;
+    const r = Math.sqrt(r2);
+    // Pozzo gravitazionale centrale
+    const gravWell = - (state.mass * 2.65) / Math.sqrt(r2 + 1.35);
+    // Curvatura repulsiva della costante cosmologica
+    const cosmoDome = (state.lambda * 0.048) * r2;
+    // Leggera onda di respirazione
+    const ripple = 0.06 * Math.sin(r * 1.35 - t * 2.1) * Math.exp(-r * 0.14);
+    return gravWell + cosmoDome + ripple;
+  }
+
+  // Proiezione 3D -> 2D con inclinazione (pitch) e rotazione (yaw)
+  function project3D(x, y, z, cx, cy, scale) {
+    const yaw = (state.yawDeg * Math.PI) / 180;
+    const pitch = (state.pitchDeg * Math.PI) / 180;
+
+    // Rotazione attorno all'asse verticale Z (yaw)
+    const x1 = x * Math.cos(yaw) - y * Math.sin(yaw);
+    const y1 = x * Math.sin(yaw) + y * Math.cos(yaw);
+
+    // Inclinazione attorno all'asse X (pitch: 90° = vista laterale, 0° = vista dall'alto)
+    const cosP = Math.cos(pitch);
+    const sinP = Math.sin(pitch);
+
+    const y2 = y1 * cosP - z * sinP;
+    const z2 = y1 * sinP + z * cosP;
+
+    const camDist = 26;
+    const persp = camDist / Math.max(6, camDist + y2);
+
+    return {
+      sx: cx + x1 * scale * persp,
+      sy: cy - z2 * scale * persp,
+      depth: y2
+    };
+  }
+
+  // Integrazione fisica della particella (con termine relativistico 1/r^3 per precessione e termine Lambda*r)
+  function stepPhysics(dt) {
+    if (!state.showParticle) return;
+
+    const subSteps = 6;
+    const h = dt / subSteps;
+    const GM = state.mass * 3.2;
+    const L_acc = state.lambda * 0.18;
+
+    for (let i = 0; i < subSteps; i++) {
+      const r2 = particle.x * particle.x + particle.y * particle.y;
+      const r = Math.sqrt(r2);
+
+      if (r < 0.72 || r > 15.5) {
+        resetParticle();
+        return;
+      }
+
+      // Momento angolare specifico Lz = x*vy - y*vx
+      const Lz = particle.x * particle.vy - particle.y * particle.vx;
+      // Accelerazione radiale: gravità newtoniana + correzione relativistica GR (-3*GM*Lz^2 / (c^2 * r^4)) + repulsione cosmologica (+L_acc * r)
+      const relTerm = (3.4 * GM * Lz * Lz) / (r2 * r2 * r);
+      const aRad = -GM / (r2 * r) - relTerm + L_acc;
+
+      const ax = aRad * particle.x;
+      const ay = aRad * particle.y;
+
+      particle.vx += ax * h;
+      particle.vy += ay * h;
+      particle.x += particle.vx * h;
+      particle.y += particle.vy * h;
+    }
+
+    const rNow = Math.hypot(particle.x, particle.y);
+    particle.trail.push({ x: particle.x, y: particle.y });
+    const maxTrail = state.is2D ? 950 : 520;
+    if (particle.trail.length > maxTrail) {
+      particle.trail.shift();
+    }
+
+    // Rilevamento minimo locale di r (Perielio)
+    const hist = particle.rHist;
+    hist.push(rNow);
+    if (hist.length > 5) hist.shift();
+
+    if (hist.length === 5) {
+      // Controlla se hist[2] è un minimo stretto rispetto a [0,1] e [3,4]
+      if (hist[2] < hist[1] && hist[2] <= hist[0] && hist[2] < hist[3] && hist[2] <= hist[4]) {
+        const idx = particle.trail.length - 3;
+        if (idx >= 0) {
+          const pt = particle.trail[idx];
+          const ang = Math.atan2(pt.y, pt.x);
+          const lastP = particle.perihelia[particle.perihelia.length - 1];
+          // Evita doppi rilevamenti ravvicinati
+          if (!lastP || Math.hypot(pt.x - lastP.x, pt.y - lastP.y) > 0.35) {
+            particle.perihelia.push({ x: pt.x, y: pt.y, angle: ang, r: hist[2] });
+            if (particle.perihelia.length > 10) particle.perihelia.shift();
+          }
+        }
+      }
+    }
+  }
+
+  // Disegno Vista 3D
+  function render3D(w, h) {
+    const cx = w * 0.5;
+    const cy = h * 0.52;
+    const scale = Math.min(w, h) * 0.058 * state.zoom;
+
+    const range = 8.5;
+    const steps = 28;
+    const stepSize = (range * 2) / steps;
+
+    // Disegno linee del reticolo
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= steps; i++) {
+      const u = -range + i * stepSize;
+      const isMajor = i % 4 === 0;
+      ctx.strokeStyle = isMajor ? "rgba(56, 189, 248, 0.34)" : "rgba(56, 189, 248, 0.15)";
+
+      // Linee parallele a X
+      ctx.beginPath();
+      for (let j = 0; j <= steps; j++) {
+        const v = -range + j * stepSize;
+        const z = getGridZ(v, u, state.time);
+        const p = project3D(v, u, z, cx, cy, scale);
+        if (j === 0) ctx.moveTo(p.sx, p.sy);
+        else ctx.lineTo(p.sx, p.sy);
+      }
+      ctx.stroke();
+
+      // Linee parallele a Y
+      ctx.beginPath();
+      for (let j = 0; j <= steps; j++) {
+        const v = -range + j * stepSize;
+        const z = getGridZ(u, v, state.time);
+        const p = project3D(u, v, z, cx, cy, scale);
+        if (j === 0) ctx.moveTo(p.sx, p.sy);
+        else ctx.lineTo(p.sx, p.sy);
+      }
+      ctx.stroke();
+    }
+
+    // Massa centrale luminosa
+    const centerZ = getGridZ(0, 0, state.time) * 0.35;
+    const cProj = project3D(0, 0, centerZ, cx, cy, scale);
+    const massRadius = (12 + state.mass * 9) * state.zoom;
+
+    const grad = ctx.createRadialGradient(cProj.sx, cProj.sy, 2, cProj.sx, cProj.sy, massRadius * 2.4);
+    grad.addColorStop(0, "rgba(254, 243, 199, 0.95)");
+    grad.addColorStop(0.35, "rgba(245, 158, 11, 0.72)");
+    grad.addColorStop(0.7, "rgba(217, 119, 6, 0.2)");
+    grad.addColorStop(1, "rgba(217, 119, 6, 0)");
+
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(cProj.sx, cProj.sy, massRadius * 2.4, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#fbbf24";
+    ctx.beginPath();
+    ctx.arc(cProj.sx, cProj.sy, Math.max(5, massRadius * 0.55), 0, Math.PI * 2);
+    ctx.fill();
+
+    if (!state.showParticle) return;
+
+    // Scia della particella
+    if (particle.trail.length > 1) {
+      for (let i = 1; i < particle.trail.length; i++) {
+        const p0 = particle.trail[i - 1];
+        const p1 = particle.trail[i];
+        const z0 = getGridZ(p0.x, p0.y, state.time) + 0.15;
+        const z1 = getGridZ(p1.x, p1.y, state.time) + 0.15;
+        const s0 = project3D(p0.x, p0.y, z0, cx, cy, scale);
+        const s1 = project3D(p1.x, p1.y, z1, cx, cy, scale);
+
+        const alpha = (i / particle.trail.length) * 0.85;
+        ctx.strokeStyle = `rgba(52, 211, 153, ${alpha.toFixed(3)})`;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(s0.sx, s0.sy);
+        ctx.lineTo(s1.sx, s1.sy);
+        ctx.stroke();
+      }
+    }
+
+    // Indicatori del Perielio in 3D
+    if (state.showPerihelion && particle.perihelia.length > 0) {
+      particle.perihelia.forEach((per, idx) => {
+        const isLast = idx === particle.perihelia.length - 1;
+        const pz = getGridZ(per.x, per.y, state.time) + 0.18;
+        const sp = project3D(per.x, per.y, pz, cx, cy, scale);
+
+        // Linea radiale dall'origine al perielio
+        ctx.strokeStyle = isLast ? "rgba(251, 191, 36, 0.8)" : "rgba(251, 191, 36, 0.28)";
+        ctx.setLineDash([4, 4]);
+        ctx.lineWidth = isLast ? 1.8 : 1.1;
+        ctx.beginPath();
+        ctx.moveTo(cProj.sx, cProj.sy);
+        ctx.lineTo(sp.sx, sp.sy);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Marcatore
+        const pulse = isLast ? 7 + Math.sin(state.time * 6) * 2.5 : 4;
+        ctx.strokeStyle = "#fbbf24";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(sp.sx, sp.sy, pulse, 0, Math.PI * 2);
+        ctx.stroke();
+
+        if (isLast) {
+          ctx.fillStyle = "#fde68a";
+          ctx.font = "bold 11px sans-serif";
+          ctx.fillText("PERIELIO", sp.sx + 10, sp.sy - 8);
+        }
+      });
+    }
+
+    // Particella attuale
+    const curZ = getGridZ(particle.x, particle.y, state.time) + 0.18;
+    const curS = project3D(particle.x, particle.y, curZ, cx, cy, scale);
+
+    ctx.fillStyle = "#34d399";
+    ctx.shadowColor = "#34d399";
+    ctx.shadowBlur = 12;
+    ctx.beginPath();
+    ctx.arc(curS.sx, curS.sy, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+
+  // Disegno Vista 2D Polare (dall'alto)
+  function render2D(w, h) {
+    const cx = w * 0.5;
+    const cy = h * 0.5;
+    const scale = Math.min(w, h) * 0.052 * state.zoom;
+
+    // Cerchi radiali concentrici
+    for (let r = 2; r <= 12; r += 2) {
+      ctx.strokeStyle = r % 4 === 0 ? "rgba(56, 189, 248, 0.25)" : "rgba(56, 189, 248, 0.12)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * scale, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Raggi angolari ogni 30°
+    for (let deg = 0; deg < 360; deg += 30) {
+      const rad = (deg * Math.PI) / 180;
+      ctx.strokeStyle = deg % 90 === 0 ? "rgba(56, 189, 248, 0.24)" : "rgba(56, 189, 248, 0.1)";
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.cos(rad) * 12.5 * scale, cy - Math.sin(rad) * 12.5 * scale);
+      ctx.stroke();
+    }
+
+    // Massa centrale
+    const massR = (10 + state.mass * 7) * state.zoom;
+    const grad = ctx.createRadialGradient(cx, cy, 2, cx, cy, massR * 2);
+    grad.addColorStop(0, "rgba(254, 243, 199, 0.95)");
+    grad.addColorStop(0.5, "rgba(245, 158, 11, 0.65)");
+    grad.addColorStop(1, "rgba(245, 158, 11, 0)");
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, massR * 2, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#fbbf24";
+    ctx.beginPath();
+    ctx.arc(cx, cy, Math.max(5, massR * 0.55), 0, Math.PI * 2);
+    ctx.fill();
+
+    if (!state.showParticle) return;
+
+    // Scia orbitale completa
+    if (particle.trail.length > 1) {
+      for (let i = 1; i < particle.trail.length; i++) {
+        const p0 = particle.trail[i - 1];
+        const p1 = particle.trail[i];
+        const alpha = 0.15 + (i / particle.trail.length) * 0.85;
+        ctx.strokeStyle = `rgba(52, 211, 153, ${alpha.toFixed(3)})`;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(cx + p0.x * scale, cy - p0.y * scale);
+        ctx.lineTo(cx + p1.x * scale, cy - p1.y * scale);
+        ctx.stroke();
+      }
+    }
+
+    // Indicatori del Perielio in 2D Polare
+    if (state.showPerihelion && particle.perihelia.length > 0) {
+      particle.perihelia.forEach((per, idx) => {
+        const isLast = idx === particle.perihelia.length - 1;
+        const sx = cx + per.x * scale;
+        const sy = cy - per.y * scale;
+
+        ctx.strokeStyle = isLast ? "rgba(251, 191, 36, 0.9)" : "rgba(251, 191, 36, 0.35)";
+        ctx.setLineDash([5, 4]);
+        ctx.lineWidth = isLast ? 2 : 1.2;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(sx, sy);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        const pulse = isLast ? 8 + Math.sin(state.time * 6) * 2.5 : 4.5;
+        ctx.strokeStyle = "#fbbf24";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(sx, sy, pulse, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = "#fbbf24";
+        ctx.beginPath();
+        ctx.arc(sx, sy, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (isLast) {
+          ctx.fillStyle = "#fde68a";
+          ctx.font = "bold 12px sans-serif";
+          ctx.fillText(`PERIELIO #${particle.perihelia.length}`, sx + 11, sy - 9);
+        }
+      });
+    }
+
+    // Particella
+    const px = cx + particle.x * scale;
+    const py = cy - particle.y * scale;
+    ctx.fillStyle = "#34d399";
+    ctx.shadowColor = "#34d399";
+    ctx.shadowBlur = 12;
+    ctx.beginPath();
+    ctx.arc(px, py, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+
+  // Loop principale
+  let lastFrame = performance.now();
+  function animate(now) {
+    const dt = Math.min(0.05, (now - lastFrame) / 1000);
+    lastFrame = now;
+
+    if (!state.paused) {
+      state.time += dt;
+      stepPhysics(dt * 1.4);
+    }
+
+    const rect = canvas.parentElement.getBoundingClientRect();
+    ctx.clearRect(0, 0, rect.width, rect.height);
+
+    if (state.is2D) {
+      render2D(rect.width, rect.height);
+    } else {
+      render3D(rect.width, rect.height);
+    }
+
+    // Aggiornamento telemetria
+    const rCur = Math.hypot(particle.x, particle.y);
+    let dPhiDeg = 0;
+    if (particle.perihelia.length >= 2) {
+      const pFirst = particle.perihelia[0];
+      const pLast = particle.perihelia[particle.perihelia.length - 1];
+      let diff = ((pLast.angle - pFirst.angle) * 180) / Math.PI;
+      while (diff > 180) diff -= 360;
+      while (diff < -180) diff += 360;
+      dPhiDeg = diff;
+    }
+    telemetryText.textContent = `r = ${rCur.toFixed(2)} u | Passaggi al perielio: ${particle.perihelia.length} | Rotazione asse Δφ = ${dPhiDeg.toFixed(1)}°`;
+
+    requestAnimationFrame(animate);
+  }
+
+  syncSlidersUI();
+  resetParticle();
+  requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>
